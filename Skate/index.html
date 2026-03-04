@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+  <meta name="description" content="Skate Rush — endless skate runner. Dodge obstacles, pull tricks, beat your best!"/>
+  <title>Skate Rush</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --orange:#ff6b35;--orange2:#e63000;
+      --gold:#ffd700;--blue:#334dff;
+    }
+    *,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    html,body{width:100%;height:100%;overflow:hidden;background:#080810;
+              font-family:'Inter',sans-serif;color:#fff;touch-action:none;
+              -webkit-user-select:none;user-select:none}
+
+    /* ── Canvas ── */
+    #c{position:fixed;inset:0;z-index:0}
+    canvas{display:block!important;width:100%!important;height:100%!important}
+
+    /* ── Effects ── */
+    #speed-lines{position:fixed;inset:0;z-index:2;pointer-events:none}
+    #vignette{position:fixed;inset:0;z-index:3;pointer-events:none;
+      background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.6) 100%)}
+    #crash-flash{position:fixed;inset:0;z-index:200;background:rgba(255,30,30,.45);
+      opacity:0;pointer-events:none;transition:opacity .08s}
+
+    /* ── HUD ── */
+    #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+
+    #speed-wrap{position:absolute;top:0;left:0;right:0;height:3px;background:rgba(255,255,255,.06)}
+    #speed-bar{height:3px;width:0%;background:linear-gradient(90deg,var(--orange),var(--orange2));
+      box-shadow:0 0 10px var(--orange)}
+
+    #top-hud{position:absolute;top:0;left:0;right:0;
+      display:flex;justify-content:space-between;padding:12px 14px 0}
+    .hb{display:flex;flex-direction:column;gap:1px}
+    .hbl{font-size:9px;font-weight:700;letter-spacing:2.5px;
+      color:rgba(255,255,255,.3);text-transform:uppercase}
+    .hbv{font-family:'Bebas Neue',sans-serif;font-size:42px;letter-spacing:1px;line-height:1;
+      color:#fff;text-shadow:0 0 20px rgba(255,107,53,.4)}
+    #dist-val{color:var(--orange)}
+    #hi-val{font-size:26px;color:rgba(255,255,255,.38)}
+
+    /* Trick popup — upper screen, non-obstructive */
+    #trick-pop{
+      position:absolute;top:15%;left:50%;
+      transform:translate(-50%,-50%) scale(.8);
+      font-family:'Bebas Neue',sans-serif;font-size:44px;letter-spacing:5px;
+      text-align:center;white-space:nowrap;pointer-events:none;
+      text-shadow:0 0 28px var(--orange),0 2px 10px rgba(0,0,0,.7);
+      opacity:0;transition:opacity .1s,transform .1s;
+    }
+    #trick-pop span{color:var(--orange);font-size:32px}
+    #trick-pop.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+    #combo-pop{
+      position:absolute;top:calc(15% + 52px);left:50%;transform:translateX(-50%);
+      font-family:'Bebas Neue',sans-serif;font-size:22px;letter-spacing:4px;
+      color:var(--gold);text-shadow:0 0 16px var(--gold);
+      opacity:0;transition:opacity .18s;pointer-events:none;white-space:nowrap;
+    }
+    #combo-pop.show{opacity:1}
+
+    /* Lane dots */
+    #lane-dots{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);
+      display:flex;gap:11px;pointer-events:none}
+    .dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.18);transition:all .14s}
+    .dot.active{background:var(--orange);box-shadow:0 0 10px var(--orange);transform:scale(1.45)}
+
+    /* Milestone */
+    #milestone{position:absolute;top:80px;left:50%;transform:translateX(-50%);
+      font-family:'Bebas Neue',sans-serif;font-size:21px;letter-spacing:3px;
+      color:var(--gold);text-shadow:0 0 18px var(--gold);
+      opacity:0;transition:opacity .12s;white-space:nowrap;pointer-events:none}
+    #milestone.show{opacity:1}
+
+    /* Keyboard hint */
+    #ctrl-hint{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+      display:none;gap:7px;z-index:15;pointer-events:none;flex-wrap:wrap;justify-content:center}
+    .kh{background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.1);
+        border-radius:7px;padding:4px 10px;font-size:10px;color:rgba(255,255,255,.4);
+        backdrop-filter:blur(4px);white-space:nowrap}
+    .kh b{color:rgba(255,255,255,.75)}
+
+    /* ── Mobile touch overlay ── */
+    /* Two large invisible tap zones: left half / right half for lane change   */
+    /* Top area tap = jump, bottom swipe-down zone = slide                     */
+    #touch-left,#touch-right{
+      position:fixed;top:0;bottom:0;z-index:18;width:35%;
+      display:none;align-items:center;justify-content:center;
+    }
+    #touch-left{left:0}
+    #touch-right{right:0}
+    .touch-arrow{
+      font-size:42px;color:rgba(255,255,255,.12);
+      pointer-events:none;font-weight:900;letter-spacing:-4px;
+    }
+    #touch-jump{
+      position:fixed;left:35%;right:35%;top:0;height:55%;
+      z-index:18;display:none;align-items:flex-end;justify-content:center;
+      padding-bottom:8px;
+    }
+    #touch-slide{
+      position:fixed;left:35%;right:35%;top:55%;bottom:0;
+      z-index:18;display:none;align-items:flex-start;justify-content:center;
+      padding-top:4px;
+    }
+    .touch-label{
+      font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:3px;
+      color:rgba(255,255,255,.1);pointer-events:none;
+    }
+    /* Flip trick buttons — shown only while airborne on touch devices */
+    #flip-zone{
+      position:fixed;bottom:22px;left:35%;right:35%;
+      z-index:20;display:none;justify-content:center;gap:18px;
+      opacity:0;transition:opacity .15s;pointer-events:none;
+    }
+    #flip-zone.air{opacity:1;pointer-events:auto}
+    .btn-flip{
+      background:rgba(0,0,0,.55);border:2px solid var(--orange);
+      border-radius:12px;padding:10px 18px;
+      font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:3px;
+      color:var(--orange);text-shadow:0 0 12px var(--orange);
+      box-shadow:0 0 14px rgba(255,107,53,.35);
+      cursor:pointer;line-height:1.1;text-align:center;
+      -webkit-tap-highlight-color:transparent;
+    }
+    @media(pointer:coarse){
+      #touch-left,#touch-right,#touch-jump,#touch-slide{display:flex}
+      #flip-zone{display:flex}
+    }
+
+    /* ── SCREENS ── */
+    .screen{
+      position:fixed;inset:0;z-index:100;
+      display:flex;align-items:center;justify-content:center;
+      background:radial-gradient(ellipse at 50% 35%,rgba(16,10,36,.97),rgba(4,4,14,1));
+      backdrop-filter:blur(16px);
+    }
+    .screen.hidden{display:none}
+    .si{text-align:center;max-width:440px;padding:32px 24px;width:100%}
+
+    /* Title */
+    .logo{
+      font-family:'Bebas Neue',sans-serif;
+      font-size:96px;letter-spacing:8px;line-height:.82;
+      background:linear-gradient(155deg,#fff 20%,var(--orange) 60%,var(--orange2));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    }
+    .logo-sub{font-family:'Bebas Neue',sans-serif;font-size:22px;
+      letter-spacing:10px;color:rgba(255,255,255,.2);margin-bottom:30px}
+
+    .badges{display:flex;gap:8px;justify-content:center;margin-bottom:28px;flex-wrap:wrap}
+    .badge{background:rgba(255,107,53,.1);border:1px solid rgba(255,107,53,.22);
+           border-radius:20px;padding:4px 14px;font-size:10px;font-weight:700;
+           letter-spacing:1.5px;color:rgba(255,150,80,.85);text-transform:uppercase}
+
+    .btn-play{
+      display:block;width:100%;background:linear-gradient(135deg,var(--orange),var(--orange2));
+      color:#fff;border:none;cursor:pointer;
+      font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:6px;
+      padding:17px 0;border-radius:14px;
+      box-shadow:0 6px 34px rgba(230,60,0,.45),inset 0 1px 0 rgba(255,255,255,.14);
+      transition:transform .15s,box-shadow .15s;position:relative;overflow:hidden;
+    }
+    .btn-play::after{content:'';position:absolute;top:0;left:-120%;width:55%;height:100%;
+      background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);
+      animation:shimmer 2.8s infinite 1.2s}
+    @keyframes shimmer{to{left:170%}}
+    .btn-play:hover{transform:translateY(-2px);box-shadow:0 12px 44px rgba(230,60,0,.6)}
+    .btn-play:active{transform:scale(.98)}
+
+    .hint-sm{margin-top:18px;font-size:11px;color:rgba(255,255,255,.18);letter-spacing:.4px;line-height:1.6}
+
+    /* Game over */
+    .go-title{font-family:'Bebas Neue',sans-serif;font-size:62px;letter-spacing:4px;
+      background:linear-gradient(130deg,#fff,var(--orange));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:3px}
+    .go-msg{font-size:13px;color:rgba(255,255,255,.35);margin-bottom:22px}
+    .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:20px}
+    .stat{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);border-radius:11px;padding:13px 4px}
+    .stat-n{font-family:'Bebas Neue',sans-serif;font-size:36px;color:#fff;line-height:1}
+    .stat-l{font-size:9px;color:rgba(255,255,255,.28);letter-spacing:2px;text-transform:uppercase;margin-top:2px}
+    #new-best-badge{font-family:'Bebas Neue',sans-serif;font-size:19px;color:var(--gold);
+      letter-spacing:2px;text-shadow:0 0 14px var(--gold);margin-bottom:14px;display:none}
+    .btn-retry{display:block;width:100%;
+      background:linear-gradient(135deg,var(--orange),var(--orange2));color:#fff;border:none;cursor:pointer;
+      font-family:'Bebas Neue',sans-serif;font-size:23px;letter-spacing:5px;
+      padding:14px 0;border-radius:12px;box-shadow:0 4px 22px rgba(230,60,0,.4);
+      transition:transform .15s,box-shadow .15s}
+    .btn-retry:hover{transform:translateY(-2px);box-shadow:0 8px 34px rgba(230,60,0,.6)}
+    .btn-retry:active{transform:scale(.98)}
+    .btn-ghost{display:inline-block;background:transparent;color:rgba(255,255,255,.35);
+      border:1px solid rgba(255,255,255,.1);cursor:pointer;
+      font-family:'Inter',sans-serif;font-size:12px;font-weight:700;
+      padding:9px 22px;border-radius:9px;margin-top:9px;letter-spacing:1px;
+      transition:color .14s,border-color .14s}
+    .btn-ghost:hover{color:#fff;border-color:rgba(255,255,255,.28)}
+
+    /* ── Pause button ── */
+    /* Lives inside #top-right flex group — no fixed positioning needed */
+    #top-right{display:flex;align-items:flex-start;gap:10px}
+    #btn-pause{
+      flex-shrink:0;pointer-events:auto;
+      background:rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.18);
+      border-radius:10px;width:38px;height:38px;
+      display:none;align-items:center;justify-content:center;
+      font-size:16px;color:rgba(255,255,255,.6);cursor:pointer;
+      transition:background .15s,border-color .15s,color .15s;
+      -webkit-tap-highlight-color:transparent;margin-top:2px;
+    }
+    #btn-pause:hover{background:rgba(255,107,53,.22);border-color:rgba(255,107,53,.5);color:#fff}
+    #btn-pause.visible{display:flex}
+
+    /* ── Pause panel ── */
+    #screen-pause{
+      background:radial-gradient(ellipse at 50% 40%,rgba(16,10,36,.92),rgba(4,4,14,.95));
+    }
+    .pause-title{
+      font-family:'Bebas Neue',sans-serif;font-size:58px;letter-spacing:8px;
+      background:linear-gradient(150deg,#fff 30%,var(--orange));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      margin-bottom:6px;
+    }
+    .pause-sub{font-size:11px;color:rgba(255,255,255,.22);letter-spacing:3px;
+      text-transform:uppercase;margin-bottom:24px}
+    .pause-stats{
+      display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px;
+    }
+    .pause-stat{
+      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+      border-radius:12px;padding:14px 8px;text-align:center;
+    }
+    .pause-stat-n{
+      font-family:'Bebas Neue',sans-serif;font-size:34px;color:#fff;line-height:1;
+    }
+    .pause-stat-l{
+      font-size:9px;color:rgba(255,255,255,.28);letter-spacing:2px;
+      text-transform:uppercase;margin-top:3px;
+    }
+    #btn-resume{
+      display:block;width:100%;
+      background:linear-gradient(135deg,var(--orange),var(--orange2));
+      color:#fff;border:none;cursor:pointer;
+      font-family:'Bebas Neue',sans-serif;font-size:24px;letter-spacing:5px;
+      padding:15px 0;border-radius:12px;
+      box-shadow:0 4px 24px rgba(230,60,0,.45);
+      transition:transform .15s,box-shadow .15s;
+    }
+    #btn-resume:hover{transform:translateY(-2px);box-shadow:0 10px 36px rgba(230,60,0,.65)}
+    #btn-resume:active{transform:scale(.98)}
+    #btn-exit-menu{
+      display:inline-block;background:transparent;color:rgba(255,255,255,.35);
+      border:1px solid rgba(255,255,255,.1);cursor:pointer;
+      font-family:'Inter',sans-serif;font-size:12px;font-weight:700;
+      padding:9px 22px;border-radius:9px;margin-top:10px;letter-spacing:1px;
+      transition:color .14s,border-color .14s;
+    }
+    #btn-exit-menu:hover{color:#fff;border-color:rgba(255,255,255,.28)}
+
+    /* Responsive */
+    @media(max-width:440px){
+      .logo{font-size:76px}
+      .hbv{font-size:34px}
+      #hi-val{font-size:21px}
+      #trick-pop{font-size:36px}
+      .go-title{font-size:50px}
+      .stat-n{font-size:28px}
+    }
+    @media(max-height:600px){
+      .logo{font-size:68px}
+      .si{padding:20px 20px}
+    }
+  </style>
+</head>
+<body>
+
+<div id="c"></div>
+<canvas id="speed-lines"></canvas>
+<div id="vignette"></div>
+<div id="crash-flash"></div>
+
+<!-- HUD -->
+<div id="hud">
+  <div id="speed-wrap"><div id="speed-bar"></div></div>
+  <div id="top-hud">
+    <div class="hb"><div class="hbl">Score</div><div class="hbv" id="score-val">0</div></div>
+    <div class="hb" style="text-align:center"><div class="hbl">Distance</div><div class="hbv" id="dist-val">0m</div></div>
+    <div id="top-right">
+      <div class="hb" style="text-align:right"><div class="hbl">Best</div><div class="hbv" id="hi-val">0</div></div>
+      <button id="btn-pause" aria-label="Pause">⏸</button>
+    </div>
+  </div>
+  <div id="trick-pop"></div>
+  <div id="combo-pop"></div>
+  <div id="lane-dots">
+    <div class="dot" id="dot0"></div>
+    <div class="dot active" id="dot1"></div>
+    <div class="dot" id="dot2"></div>
+  </div>
+  <div id="milestone"></div>
+</div>
+
+<!-- Mobile touch zones -->
+<div id="touch-left"  ontouchstart="window._game&&window._game._onKey('ArrowLeft')"><div class="touch-arrow">◀</div></div>
+<div id="touch-right" ontouchstart="window._game&&window._game._onKey('ArrowRight')"><div class="touch-arrow">▶</div></div>
+<div id="touch-jump"  ontouchstart="window._game&&window._game._onKey('Space')"><div class="touch-label">↑ JUMP</div></div>
+<div id="touch-slide" ontouchstart="window._game&&window._game._onKey('ArrowDown')"><div class="touch-label">↓ SLIDE</div></div>
+<div id="flip-zone">
+  <button class="btn-flip" ontouchstart="event.preventDefault();window._game&&window._game._onKey('KeyQ')">KICK<br>FLIP</button>
+  <button class="btn-flip" ontouchstart="event.preventDefault();window._game&&window._game._onKey('KeyE')">HEEL<br>FLIP</button>
+</div>
+
+<!-- Keyboard hint (desktop only) -->
+<div id="ctrl-hint">
+  <div class="kh"><b>← →</b> Lane</div>
+  <div class="kh"><b>Space / ↑</b> Jump</div>
+  <div class="kh"><b>↓</b> Slide</div>
+  <div class="kh"><b>Q</b> Kickflip</div>
+  <div class="kh"><b>E</b> Heelflip</div>
+</div>
+
+<!-- TITLE SCREEN -->
+<div class="screen" id="screen-title">
+  <div class="si">
+    <div class="logo">SKATE<br>RUSH</div>
+    <div class="logo-sub">endless runner</div>
+    <div class="badges">
+      <div class="badge">🛹 Trick Combos</div>
+      <div class="badge">⚡ Speed Rush</div>
+      <div class="badge">🏆 High Score</div>
+    </div>
+    <button class="btn-play" id="btn-play">▶&nbsp; TAP TO PLAY</button>
+    <div class="hint-sm">
+      Swipe left / right to change lanes<br>
+      Swipe up to jump · Swipe down to slide<br>
+      Q / E for flip tricks while airborne
+    </div>
+  </div>
+</div>
+
+<!-- PAUSE SCREEN -->
+<div class="screen hidden" id="screen-pause">
+  <div class="si">
+    <div class="pause-title">PAUSED</div>
+    <div class="pause-sub">catch your breath</div>
+    <div class="pause-stats">
+      <div class="pause-stat">
+        <div class="pause-stat-n" id="pause-score">0</div>
+        <div class="pause-stat-l">Score</div>
+      </div>
+      <div class="pause-stat">
+        <div class="pause-stat-n" id="pause-dist">0m</div>
+        <div class="pause-stat-l">Distance</div>
+      </div>
+      <div class="pause-stat">
+        <div class="pause-stat-n" id="pause-speed">0</div>
+        <div class="pause-stat-l">Speed km/h</div>
+      </div>
+      <div class="pause-stat">
+        <div class="pause-stat-n" id="pause-best">0</div>
+        <div class="pause-stat-l">Best Score</div>
+      </div>
+    </div>
+    <button id="btn-resume">▶&nbsp; RESUME</button>
+    <br>
+    <button id="btn-exit-menu">Exit to Menu</button>
+  </div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div class="screen hidden" id="screen-over">
+  <div class="si">
+    <div class="go-title">BAILED OUT</div>
+    <div class="go-msg" id="over-msg">Keep grinding!</div>
+    <div class="stats">
+      <div class="stat"><div class="stat-n" id="over-score">0</div><div class="stat-l">Score</div></div>
+      <div class="stat"><div class="stat-n" id="over-dist">0m</div><div class="stat-l">Distance</div></div>
+      <div class="stat"><div class="stat-n" id="over-best">0</div><div class="stat-l">Best</div></div>
+    </div>
+    <div id="new-best-badge">🏆 NEW BEST!</div>
+    <button class="btn-retry" id="btn-retry">▶&nbsp; SKATE AGAIN</button><br>
+    <button class="btn-ghost" id="btn-menu">Menu</button>
+  </div>
+</div>
+
+<script type="module" src="/main.js"></script>
+</body>
+</html>
